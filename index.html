@@ -135,6 +135,17 @@ button,input,textarea,select{font:inherit;color:inherit}
 /* ---- чаты ---- */
 .chatlist{display:grid;gap:10px}.chatrow{display:flex;align-items:center;gap:12px;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--s1);cursor:pointer;text-align:left;width:100%}.chatrow:hover{border-color:var(--em)}.chatrow small{display:block;color:var(--muted)}.messages{display:flex;flex-direction:column;gap:10px;max-height:55vh;overflow:auto;padding:8px 2px}.msg{max-width:84%;padding:10px 13px;border-radius:16px;background:var(--s2);overflow-wrap:anywhere}.msg.mine{align-self:flex-end;background:color-mix(in srgb,var(--em) 18%,var(--s1))}.msg small{display:block;color:var(--muted);font-size:11px;margin-top:4px}.chatcompose{display:flex;gap:8px;margin-top:12px}.chatcompose input{min-width:0;flex:1;border:1px solid var(--line);border-radius:99px;padding:11px 14px;background:var(--bg)}
 
+.flt{display:grid;grid-template-columns:1.3fr 1fr 1fr 1.2fr auto;gap:10px;margin-bottom:18px}
+.flt select,.flt input{height:42px;border-radius:14px;border:1px solid var(--line);background:var(--s1);padding:0 12px;min-width:0;width:100%}
+@media(max-width:700px){.flt{grid-template-columns:1fr 1fr}.flt select:first-child,.flt .btn{grid-column:1/-1}}
+#lst h2{font-size:26px;margin-bottom:16px}
+.card.hl,.grid.vip .card{border-color:var(--amber);box-shadow:0 14px 30px -20px var(--amber)}
+.bdg{align-self:flex-start;font-size:11px;font-weight:700;padding:3px 9px;border-radius:99px;background:var(--ink);color:var(--bg)}.bdg.hot{background:var(--amber);color:#1B1100}
+.hint{font-size:12px;color:var(--muted);margin:8px 0 0}
+.status-pill.ok{background:color-mix(in srgb,var(--em) 20%,var(--s1));color:var(--ink)}.status-pill.wait{background:color-mix(in srgb,var(--amber) 25%,var(--s1));color:var(--ink)}.status-pill.bad{background:color-mix(in srgb,var(--bad) 22%,var(--s1));color:var(--ink)}
+.ord .oh>div:nth-child(2){flex:1;min-width:0}.ord .sum{font-size:13px;color:var(--muted);margin:8px 0}.ord .manage-actions{margin-top:8px}
+.prof{display:flex;gap:14px;align-items:center;background:var(--s1);border:1px solid var(--line);border-radius:22px;padding:16px;margin-bottom:16px}.prof b{font:800 20px var(--hd)}
+.links{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 </style>
 </head>
 <body>
@@ -177,8 +188,10 @@ $('md').addEventListener('click',function(e){if(e.target===this)closeM()});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('md').hidden)closeM()});
 var ICON={lock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'};
 /* ---- общие предложения ---- */
+var COLS='id,seller_id,seller_name,seller_avatar,title,description,price,currency,image,emoji,cover,status,created_at',COLS2=COLS+',category,bumped_at,highlighted_until,vip_until';
 async function loadItems(){
- var r=await sb.from('items').select('id,seller_id,seller_name,seller_avatar,title,description,price,currency,image,emoji,cover,status,created_at').eq('status','active').order('created_at',{ascending:false}).limit(100);
+ var r=await sb.from('items').select(COLS2).eq('status','active').order('created_at',{ascending:false}).limit(100);
+ if(r.error)r=await sb.from('items').select(COLS).eq('status','active').order('created_at',{ascending:false}).limit(100);
  if(r.error){err(r.error);return}S.items=r.data||[];S.loaded=true;
 }
 var CH1=null;
@@ -188,33 +201,41 @@ setInterval(async function(){if(document.hidden||!sb||polling)return;polling=tru
 /* ---- шапка ---- */
 function chrome(){
  $('hr').innerHTML='<button class="ib" style="border:0;background:none;width:auto;border-radius:99px;padding:0 8px;gap:7px;display:flex" data-act="identity" aria-label="Мой никнейм и аватар">'+av(ME.avatar,34)+'<span style="font-size:13px;max-width:90px;overflow:hidden;text-overflow:ellipsis">'+esc(ME.username)+'</span></button>';
- var l=[['feed','Лента'],['sell','Опубликовать'],['mine','Мои объявления'],['chats','Сообщения']];
+ var l=[['feed','Лента'],['sell','Опубликовать'],['mine','Мои объявления'],['orders','Заказы'],['chats','Сообщения'],['cabinet','Кабинет']];
  $('nav').innerHTML=l.map(function(x){return '<a href="#'+x[0]+'" class="'+(V===x[0]?'on':'')+'">'+x[1]+'</a>'}).join('');
 }
 /* ---- экраны ---- */
-function match(i){var s=Q.trim().toLowerCase();return !s||(i.title+' '+i.description+' '+(i.seller_name||'')).toLowerCase().indexOf(s)>-1}
+function match(i){var s=Q.trim().toLowerCase();if(s&&(i.title+' '+i.description+' '+(i.seller_name||'')).toLowerCase().indexOf(s)<0)return false;if(F.cat&&(i.category||'other')!==F.cat)return false;if(F.min!==''||F.max!==''){if((i.currency||'RUB')!=='RUB')return false;var p=Number(i.price);if(F.min!==''&&p<Number(F.min))return false;if(F.max!==''&&p>Number(F.max))return false}return true}
+function fActive(){return !!(Q||F.cat||F.min!==''||F.max!==''||F.sort!=='new')}
 function cover(i){var src=safeImage(i.image);if(src)return '<img src="'+esc(src)+'" alt="" loading="lazy" decoding="async">';var c=COV[safeIndex(i.cover,COV.length)];return '<div class="cv" style="--a:'+c[0]+';--b:'+c[1]+'"><span>'+esc(i.emoji||'🛍️')+'</span></div>'}
-function cardHTML(i,k){return '<article class="card" role="button" aria-label="Открыть предложение '+esc(i.title)+'" data-act="open" data-id="'+esc(i.id)+'" style="--i:'+Math.min(k,12)+'" tabindex="0"><div>'+(safeImage(i.image)?'<div class="cv" style="--a:#222;--b:#222">'+cover(i)+'</div>':cover(i))+'</div><div class="cb"><h3>'+esc(i.title)+'</h3><div class="pr">'+money(i.price,i.currency)+'</div><div class="sl">'+av(i.seller_avatar,22)+esc(i.seller_name||'Продавец')+'</div></div></article>'}
+function cardHTML(i,k){return '<article class="card'+(live(i.highlighted_until)?' hl':'')+'" role="button" aria-label="Открыть предложение '+esc(i.title)+'" data-act="open" data-id="'+esc(i.id)+'" style="--i:'+Math.min(k,12)+'" tabindex="0"><div>'+(safeImage(i.image)?'<div class="cv" style="--a:#222;--b:#222">'+cover(i)+'</div>':cover(i))+'</div><div class="cb">'+(live(i.vip_until)?'<span class="bdg">👑 VIP</span>':live(i.highlighted_until)?'<span class="bdg hot">✨ Выделено</span>':'')+'<h3>'+esc(i.title)+'</h3><div class="pr">'+money(i.price,i.currency)+'</div><div class="sl">'+av(i.seller_avatar,22)+esc(i.seller_name||'Продавец')+'</div></div></article>'}
 function feed(){
- var list=S.items.filter(match);
+ var hq=Q?'1':'0';if($('lst')&&$('app').dataset.q===hq){renderList();return}
+ $('app').dataset.q=hq;
  var hero=Q?'':'<div class="hero fade"><h1>Покупайте и продавайте <span>вместе</span></h1><p>Общая площадка Winplay: публикуйте предложения и находите интересные товары и услуги.</p><div class="flow"><div class="fl" style="--i:0"><b>1</b>Создайте предложение</div><div class="fl" style="--i:1"><b>2</b>Оно появится в ленте</div><div class="fl" style="--i:2"><b>3</b>Его увидят посетители</div><div class="fl" style="--i:3"><b>4</b>Свяжитесь и договоритесь</div></div></div>';
- var body=!S.loaded?'<div class="empty">Загружаем ленту…</div>':list.length?'<div class="grid">'+list.map(cardHTML).join('')+'</div>':'<div class="empty"><b>'+(Q?'Ничего не нашли':'Пока нет предложений')+'</b>'+(Q?'Попробуйте другое слово.':'Станьте первым: опубликуйте предложение!')+'</div>';
- $('app').innerHTML=hero+'<section class="sec"><h2>'+(Q?'Результаты поиска':'Свежие предложения')+'</h2>'+body+'</section>';
+ $('app').innerHTML=hero+'<section class="sec"><div class="flt"><select id="fc" aria-label="Категория"><option value="">Все категории</option>'+catOpts(F.cat)+'</select><input id="fmin" type="number" inputmode="decimal" min="0" placeholder="Цена от, ₽" aria-label="Цена от" value="'+esc(F.min)+'"><input id="fmax" type="number" inputmode="decimal" min="0" placeholder="до, ₽" aria-label="Цена до" value="'+esc(F.max)+'"><select id="fs" aria-label="Сортировка"><option value="new">Сначала новые</option><option value="asc">Сначала дешёвые</option><option value="desc">Сначала дорогие</option></select><button class="btn ghost sm" data-act="reset-f">Сбросить</button></div><div id="lst"></div></section>';
+ $('fs').value=F.sort;renderList();
+}
+function renderList(){
+ var list=S.items.filter(match).sort(function(a,b){return F.sort==='asc'?Number(a.price)-Number(b.price):F.sort==='desc'?Number(b.price)-Number(a.price):skey(b)-skey(a)});
+ var vip=fActive()?[]:S.items.filter(function(i){return live(i.vip_until)}),t=fActive()?'Результаты':'Свежие предложения';
+ var body=!S.loaded?'<div class="empty">Загружаем ленту…</div>':list.length?'<div class="grid">'+list.map(cardHTML).join('')+'</div>':'<div class="empty"><b>'+(fActive()?'Ничего не нашли':'Пока нет предложений')+'</b>'+(fActive()?'Попробуйте изменить поиск или фильтры.':'Станьте первым: опубликуйте предложение!')+'</div>';
+ $('lst').innerHTML=(vip.length?'<h2>👑 VIP-предложения</h2><div class="grid vip">'+vip.map(cardHTML).join('')+'</div><div style="height:28px"></div>':'')+'<h2>'+t+'</h2>'+body;
 }
 function sell(){
- $('app').innerHTML='<section class="sec fade"><h2>Новое предложение</h2><div style="max-width:520px"><p style="color:var(--muted)">Публикация появится в общей ленте и будет видна всем посетителям.</p><label class="fld">Название<input id="t" maxlength="80" placeholder="Что вы предлагаете"></label><label class="fld">Описание<textarea id="d" maxlength="600" placeholder="Подробно опишите товар или услугу"></textarea></label><div class="two"><label class="fld">Цена<input id="p" type="number" inputmode="decimal" min="0.01" step="0.01" max="999999999" placeholder="0"></label><label class="fld">Валюта<select id="c">'+Object.keys(CUR).map(function(k){return '<option value="'+k+'">'+k+' '+CUR[k]+'</option>'}).join('')+'</select></label></div><label class="fld">Картинка<input id="im" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label><img id="pv" class="prev" alt="" hidden><div class="err" id="er"></div><button class="btn" data-act="publish">Опубликовать</button></div></section>';
+ $('app').innerHTML='<section class="sec fade"><h2>Новое предложение</h2><div style="max-width:520px"><p style="color:var(--muted)">Публикация появится в общей ленте и будет видна всем посетителям.</p><label class="fld">Название<input id="t" maxlength="80" placeholder="Что вы предлагаете"></label><label class="fld">Описание<textarea id="d" maxlength="600" placeholder="Подробно опишите товар или услугу"></textarea></label><label class="fld">Категория<select id="cat">'+catOpts('other')+'</select></label><div class="two"><label class="fld">Цена<input id="p" type="number" inputmode="decimal" min="0.01" step="0.01" max="999999999" placeholder="0"></label><label class="fld">Валюта<select id="c">'+Object.keys(CUR).map(function(k){return '<option value="'+k+'">'+k+' '+CUR[k]+'</option>'}).join('')+'</select></label></div><label class="fld">Картинка<input id="im" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label><img id="pv" class="prev" alt="" hidden><p class="hint">Основная валюта — ₽. Комиссия Winplay — '+CFG.fee_percent+'% с успешной продажи: при цене 1000 ₽ вы получите '+(1000-10*CFG.fee_percent)+' ₽.</p><div class="err" id="er"></div><button class="btn" data-act="publish">Опубликовать</button></div></section>';
  IMG=null;$('im').onchange=function(){var f=this.files[0];IMG=null;$('pv').hidden=true;if(!f)return;var er=$('er');if(!/^image\/(jpeg|png|webp|gif)$/i.test(f.type)){er.textContent='Выберите JPG, PNG, WebP или GIF.';this.value='';return}if(f.size>5*1024*1024){er.textContent='Размер картинки не должен превышать 5 МБ.';this.value='';return}er.textContent='';readImg(f,function(error,data){if(error){er.textContent=error;return}IMG=data;$('pv').src=data;$('pv').hidden=false})};
 }
 async function myItems(){
  $('app').innerHTML='<section class="sec fade"><h2>Мои объявления</h2><p style="color:var(--muted)">Здесь находятся ваши активные и снятые с продажи предложения.</p><div class="empty">Загружаем ваши объявления…</div></section>';
- var r=await sb.from('items').select('id,seller_id,seller_name,seller_avatar,title,description,price,currency,image,emoji,cover,status,created_at').eq('seller_id',UID).order('created_at',{ascending:false}).limit(100);
+ var r=await sb.from('items').select(COLS2).eq('seller_id',UID).order('created_at',{ascending:false}).limit(100);
  if(r.error){$('app').innerHTML='<div class="empty">Не удалось загрузить объявления: '+esc(r.error.message)+'</div>';return}
  var rows=r.data||[];MY_ITEMS=rows;
- $('app').innerHTML='<section class="sec fade"><div class="row"><h2>Мои объявления</h2><a class="btn sm" href="#sell">＋ Добавить</a></div><p style="color:var(--muted)">Редактируйте объявления или временно снимайте их с продажи.</p>'+(rows.length?'<div class="grid">'+rows.map(function(i,k){return '<article class="card" style="--i:'+Math.min(k,12)+'"><div data-act="open" data-id="'+esc(i.id)+'">'+(safeImage(i.image)?'<div class="cv" style="--a:#222;--b:#222">'+cover(i)+'</div>':cover(i))+'</div><div class="cb"><h3>'+esc(i.title)+'</h3><div class="pr">'+money(i.price,i.currency)+'</div><span class="status-pill">'+(i.status==='active'?'В продаже':'Снято с продажи')+'</span><div class="manage-actions"><button class="btn ghost sm" data-act="edit-item" data-id="'+esc(i.id)+'">✏️ Изменить</button><button class="btn amber sm" data-act="toggle-item" data-id="'+esc(i.id)+'" data-status="'+esc(i.status)+'">'+(i.status==='active'?'Снять':'Выставить')+'</button></div></div></article>'}).join('')+'</div>':'<div class="empty"><b>У вас пока нет объявлений</b>Нажмите «Добавить», чтобы создать первое.</div>')+'</section>';
+ $('app').innerHTML='<section class="sec fade"><div class="row"><h2>Мои объявления</h2><a class="btn sm" href="#sell">＋ Добавить</a></div><p style="color:var(--muted)">Редактируйте объявления или временно снимайте их с продажи.</p>'+(rows.length?'<div class="grid">'+rows.map(function(i,k){return '<article class="card" style="--i:'+Math.min(k,12)+'"><div data-act="open" data-id="'+esc(i.id)+'">'+(safeImage(i.image)?'<div class="cv" style="--a:#222;--b:#222">'+cover(i)+'</div>':cover(i))+'</div><div class="cb"><h3>'+esc(i.title)+'</h3><div class="pr">'+money(i.price,i.currency)+'</div><span class="status-pill">'+(i.status==='active'?'В продаже':'Снято с продажи')+'</span><div class="manage-actions"><button class="btn ghost sm" data-act="edit-item" data-id="'+esc(i.id)+'">✏️ Изменить</button><button class="btn sm" data-act="promo" data-id="'+esc(i.id)+'">🚀 Продвинуть</button><button class="btn amber sm" data-act="toggle-item" data-id="'+esc(i.id)+'" data-status="'+esc(i.status)+'">'+(i.status==='active'?'Снять':'Выставить')+'</button></div></div></article>'}).join('')+'</div>':'<div class="empty"><b>У вас пока нет объявлений</b>Нажмите «Добавить», чтобы создать первое.</div>')+'</section>';
 }
 function editItem(id){
  var i=MY_ITEMS.concat(S.items).find(function(x){return String(x.id)===String(id)});if(!i){toast('Обновите страницу и откройте «Мои объявления»');return}
- openM('<button class="x" data-act="close">×</button><h2>Редактировать объявление</h2><label class="fld">Название<input id="et" maxlength="80" value="'+esc(i.title)+'"></label><label class="fld">Описание<textarea id="ed" maxlength="600">'+esc(i.description)+'</textarea></label><div class="two"><label class="fld">Цена<input id="ep" type="number" min="0.01" step="0.01" value="'+esc(i.price)+'"></label><label class="fld">Валюта<select id="ec">'+Object.keys(CUR).map(function(k){return '<option value="'+k+'" '+(k===i.currency?'selected':'')+'>'+k+' '+CUR[k]+'</option>'}).join('')+'</select></label></div><div class="err" id="ee"></div><button class="btn" style="width:100%" data-act="save-edit" data-id="'+esc(i.id)+'">Сохранить изменения</button>');
+ openM('<button class="x" data-act="close">×</button><h2>Редактировать объявление</h2><label class="fld">Название<input id="et" maxlength="80" value="'+esc(i.title)+'"></label><label class="fld">Описание<textarea id="ed" maxlength="600">'+esc(i.description)+'</textarea></label><label class="fld">Категория<select id="ecat">'+catOpts(i.category||'other')+'</select></label><div class="two"><label class="fld">Цена<input id="ep" type="number" min="0.01" step="0.01" value="'+esc(i.price)+'"></label><label class="fld">Валюта<select id="ec">'+Object.keys(CUR).map(function(k){return '<option value="'+k+'" '+(k===i.currency?'selected':'')+'>'+k+' '+CUR[k]+'</option>'}).join('')+'</select></label></div><div class="err" id="ee"></div><button class="btn" style="width:100%" data-act="save-edit" data-id="'+esc(i.id)+'">Сохранить изменения</button>');
 }
 async function toggleItem(id,status){
  var next=status==='active'?'paused':'active';
@@ -230,7 +251,7 @@ function identityM(){
 function item(id){
  var i=S.items.concat(MY_ITEMS).find(function(x){return String(x.id)===String(id)});if(!i)return;
  var seller=i.seller_name||'Продавец';
- openM('<button class="x" data-act="close" aria-label="Закрыть">×</button><div class="big">'+(i.image?'<div class="cv" style="--a:#222;--b:#222;height:100%">'+cover(i)+'</div>':cover(i))+'</div><h2>'+esc(i.title)+'</h2><div class="pr" style="font-size:26px;margin-bottom:8px">'+money(i.price,i.currency)+'</div><p style="color:var(--muted);white-space:pre-wrap;margin:0 0 12px">'+esc(i.description)+'</p><div class="sl" style="margin-bottom:6px">'+av(i.seller_avatar,30)+'<span>Автор предложения <b style="color:var(--ink)">'+esc(seller)+'</b></span></div><div class="safe">'+ICON.lock+'<span>Общайтесь с продавцом внутри Winplay. Не отправляйте пароли и коды подтверждения.</span></div>'+(i.seller_id&&i.seller_id!==UID?'<div class="safe"><span>Чтобы связаться с продавцом, нажмите кнопку ниже. Чат откроется прямо на сайте.</span></div><button class="btn" style="width:100%;margin-top:8px" data-act="chat-start" data-id="'+esc(i.id)+'" data-seller-id="'+esc(i.seller_id)+'">💬 Написать продавцу</button>':(i.seller_id===UID?'<p style="color:var(--muted)">Это ваше предложение.</p><div class="manage-actions"><button class="btn ghost" data-act="edit-item" data-id="'+esc(i.id)+'">✏️ Редактировать</button><button class="btn amber" data-act="toggle-item" data-id="'+esc(i.id)+'" data-status="'+esc(i.status)+'">'+(i.status==='active'?'Снять с продажи':'Вернуть в продажу')+'</button></div>':'<p style="color:var(--muted)">Для старого объявления чат недоступен. Новые объявления поддерживают переписку.</p>')));
+ openM('<button class="x" data-act="close" aria-label="Закрыть">×</button><div class="big">'+(i.image?'<div class="cv" style="--a:#222;--b:#222;height:100%">'+cover(i)+'</div>':cover(i))+'</div><h2>'+esc(i.title)+'</h2><div class="pr" style="font-size:26px;margin-bottom:8px">'+money(i.price,i.currency)+'</div><p style="color:var(--muted);white-space:pre-wrap;margin:0 0 12px">'+esc(i.description)+'</p><div class="sl" style="margin-bottom:6px">'+av(i.seller_avatar,30)+'<span>Автор предложения <b style="color:var(--ink)">'+esc(seller)+'</b></span></div><div class="safe">'+ICON.lock+'<span>Общайтесь с продавцом внутри Winplay. Не отправляйте пароли и коды подтверждения.</span></div>'+(i.seller_id&&i.seller_id!==UID?'<div class="safe"><span>Чтобы связаться с продавцом, нажмите кнопку ниже. Чат откроется прямо на сайте.</span></div><button class="btn" style="width:100%;margin-top:8px" data-act="chat-start" data-id="'+esc(i.id)+'" data-seller-id="'+esc(i.seller_id)+'">💬 Написать продавцу</button>'+buyBox(i):(i.seller_id===UID?'<p style="color:var(--muted)">Это ваше предложение.</p><div class="manage-actions"><button class="btn ghost" data-act="edit-item" data-id="'+esc(i.id)+'">✏️ Редактировать</button><button class="btn amber" data-act="toggle-item" data-id="'+esc(i.id)+'" data-status="'+esc(i.status)+'">'+(i.status==='active'?'Снять с продажи':'Вернуть в продажу')+'</button></div>':'<p style="color:var(--muted)">Для старого объявления чат недоступен. Новые объявления поддерживают переписку.</p>')));
 }
 async function ensureProfile(){
  var au=await sb.auth.getSession();
@@ -283,11 +304,73 @@ async function loadChatMessages(){
  if(r.error){$('chatmsgs').textContent=r.error.message;return}
  var box=$('chatmsgs');if(!box)return;box.innerHTML=(r.data||[]).map(function(m){return '<div class="msg '+(m.sender_id===UID?'mine':'')+'">'+(m.sender_id===UID?'':('<b>'+esc(m.sender_name||'Пользователь')+'</b><br>'))+esc(m.body)+'<small>'+new Date(m.created_at).toLocaleString('ru-RU')+'</small></div>'}).join('')||'<p style="color:var(--muted);text-align:center">Начните переписку</p>';box.scrollTop=box.scrollHeight;
 }
+
+/* ---- Winplay v2: фильтры, заказы, продвижение ---- */
+var PAY={enabled:false};/* true — только после подключения платёжного партнёра и серверной части */
+var CATS=[['games','🎮 Игры и ключи'],['accounts','👤 Аккаунты'],['currency','💰 Игровая валюта'],['items','🎒 Предметы'],['services','🛠 Услуги'],['other','📦 Другое']];
+var CFG={fee_percent:3,price_bump:99,price_highlight:149,price_vip:499,days_highlight:7,days_vip:7};
+var F={cat:'',min:'',max:'',sort:'new'},OT='buy',ORD=[];
+var ST={awaiting_payment:['Ожидает оплаты','wait'],paid:['Оплачен · деньги удержаны','ok'],delivered:['Товар передан','ok'],completed:['Завершён','ok'],disputed:['Открыт спор','bad'],cancelled:['Отменён',''],refunded:['Возврат средств','']};
+var STEP=['Оформлен','Оплачен','Передан','Завершён'],SIDX={awaiting_payment:0,paid:1,delivered:2,completed:3};
+function catOpts(v){return CATS.map(function(c){return '<option value="'+c[0]+'"'+(c[0]===v?' selected':'')+'>'+c[1]+'</option>'}).join('')}
+function live(t){return !!t&&new Date(t).getTime()>Date.now()}
+function skey(i){return new Date(i.bumped_at||i.created_at).getTime()}
+async function loadCfg(){try{var r=await sb.from('wp_settings').select('key,value');if(!r.error)(r.data||[]).forEach(function(x){CFG[x.key]=Number(x.value)})}catch(e){}}
+var ft;document.addEventListener('input',function(e){var t=e.target;if(t.id==='fmin'||t.id==='fmax'){F[t.id==='fmin'?'min':'max']=t.value;clearTimeout(ft);ft=setTimeout(renderList,250)}});
+document.addEventListener('change',function(e){var t=e.target;if(t.id==='fc'){F.cat=t.value;renderList()}else if(t.id==='fs'){F.sort=t.value;renderList()}});
+function buyBox(i){
+ if((i.currency||'RUB')!=='RUB')return '<p class="hint">Заказ через Winplay доступен для товаров в ₽.</p>';
+ var fee=Math.round(Number(i.price)*CFG.fee_percent)/100;
+ return '<button class="btn" style="width:100%;margin-top:8px" data-act="buy" data-id="'+esc(i.id)+'">🛒 Оформить заказ · '+money(i.price,'RUB')+'</button><p class="hint">Деньги удерживаются до подтверждения получения. Комиссия '+CFG.fee_percent+'% берётся с продавца: он получит '+money(Number(i.price)-fee,'RUB')+'. '+(PAY.enabled?'':'<b>Приём оплаты ещё не подключён: заказ будет ждать оплаты.</b>')+'</p>';
+}
+function promoM(id){
+ var P=[['⬆️ Поднять','Объявление снова окажется в начале ленты.',CFG.price_bump],['✨ Выделить','Цветная рамка и метка на '+CFG.days_highlight+' дн.',CFG.price_highlight],['👑 VIP на главной','Отдельный блок над лентой на '+CFG.days_vip+' дн.',CFG.price_vip]];
+ openM('<button class="x" data-act="close">×</button><h2>Продвижение</h2>'+P.map(function(p){return '<div class="note"><div style="flex:1"><b>'+p[0]+'</b><small>'+p[1]+'</small></div><div style="text-align:right"><div class="pr" style="font-size:16px">'+money(p[2],'RUB')+'</div><button class="btn sm" disabled>Скоро</button></div></div>'}).join('')+'<p class="hint">Платное продвижение включится после подключения платёжного партнёра. Цены хранятся в таблице wp_settings.</p>');
+}
+async function ordersPage(){
+ if(!UID){$('app').innerHTML='<div class="empty">Подключаем ваш профиль…</div>';return}
+ var r=await sb.from('wp_orders').select('*').or('buyer_id.eq.'+UID+',seller_id.eq.'+UID).order('created_at',{ascending:false}).limit(100);
+ if(r.error){$('app').innerHTML='<div class="empty">Не удалось загрузить заказы: '+esc(r.error.message)+'</div>';return}
+ ORD=r.data||[];renderOrders();
+}
+function renderOrders(){
+ var list=ORD.filter(function(o){return OT==='buy'?o.buyer_id===UID:o.seller_id===UID});
+ $('app').innerHTML='<section class="sec fade"><h2>Заказы</h2><div class="tabs"><button class="'+(OT==='buy'?'on':'')+'" data-act="otab" data-id="buy">Мои покупки</button><button class="'+(OT==='sell'?'on':'')+'" data-act="otab" data-id="sell">Мои продажи</button></div>'+(PAY.enabled?'':'<div class="safe"><span>Приём платежей ещё не подключён: новые заказы остаются в статусе «Ожидает оплаты». Winplay не имитирует оплату, балансы и выплаты.</span></div>')+(list.length?list.map(orderHTML).join(''):'<div class="empty"><b>'+(OT==='buy'?'Покупок пока нет':'Продаж пока нет')+'</b>'+(OT==='buy'?'Выберите товар в ленте и нажмите «Оформить заказ».':'Заказы на ваши товары появятся здесь.')+'</div>')+'</section>';
+}
+function orderHTML(o,k){
+ var buyer=o.buyer_id===UID,s=ST[o.status]||[o.status,''],ix=SIDX[o.status],id=esc(o.id),acts=[],info='';
+ var B=function(op,t,c){return '<button class="btn '+(c||'')+' sm" data-act="ord" data-op="'+op+'" data-id="'+id+'">'+t+'</button>'};
+ var steps=ix==null?'':'<div class="steps">'+STEP.map(function(n,j){return '<div class="st'+(j<=ix?' on':'')+(j===ix&&ix<3?' cur':'')+'"><i>'+(j<=ix?'✓':j+1)+'</i>'+n+'</div>'}).join('')+'</div>';
+ if(buyer&&o.status==='awaiting_payment'){acts.push('<button class="btn sm" disabled>Оплатить (скоро)</button>',B('cancel','Отменить заказ','ghost'))}
+ if(!buyer&&o.status==='paid')acts.push(B('deliver','Товар передан'));
+ if(buyer&&(o.status==='paid'||o.status==='delivered'))acts.push(B('confirm','Подтвердить получение'));
+ if(o.status==='paid'||o.status==='delivered')acts.push(B('dispute','Открыть спор','amber'));
+ if(!buyer&&o.status==='awaiting_payment')info='Не передавайте товар, пока заказ не оплачен.';
+ if(buyer&&(o.status==='paid'||o.status==='delivered'))info='Деньги удерживаются до вашего подтверждения получения.';
+ if(!buyer&&o.status==='completed')info='К выплате: '+money(o.seller_amount,o.currency)+(o.payout_status==='paid_out'?' · выплачено':' · ожидает выплаты (автовыплаты ещё не подключены)');
+ if(o.status==='disputed')info='Спор: '+esc(o.dispute_reason)+'. Его рассматривает администрация Winplay.';
+ return '<article class="ord" style="--i:'+Math.min(k,10)+'"><div class="oh"><div class="th" style="--a:#34E3A2;--b:#0E7C86">🛍️</div><div><h3>'+esc(o.title)+'</h3><small>Заказ №'+esc(o.id)+' · '+ago(o.created_at)+'</small></div><span class="status-pill '+s[1]+'">'+esc(s[0])+'</span></div>'+steps+'<div class="sum">Сумма: <b style="color:var(--ink)">'+money(o.price,o.currency)+'</b>'+(buyer?'':' · комиссия '+Number(o.fee_percent)+'%: '+money(o.fee,o.currency)+' · вам: <b style="color:var(--ink)">'+money(o.seller_amount,o.currency)+'</b>')+'</div>'+(info?'<p class="hint" style="margin:0 0 8px">'+info+'</p>':'')+(acts.length?'<div class="manage-actions">'+acts.join('')+'</div>':'')+'</article>';
+}
+async function ordAct(id,op,reason){
+ var r=await sb.rpc('wp_order_action',{p_id:Number(id),p_action:op,p_reason:reason||null});if(r.error)throw r.error;
+ toast('Готово');await ordersPage();
+}
+async function cabinet(){
+ if(!UID){$('app').innerHTML='<div class="empty">Подключаем ваш профиль…</div>';return}
+ $('app').innerHTML='<div class="empty">Загружаем кабинет…</div>';
+ var r=await sb.from('wp_orders').select('buyer_id,seller_id,status,seller_amount,payout_status').or('buyer_id.eq.'+UID+',seller_id.eq.'+UID);
+ var n=await sb.from('items').select('id',{count:'exact',head:true}).eq('seller_id',UID).eq('status','active');
+ var rows=r.data||[],bu=rows.filter(function(o){return o.buyer_id===UID}),se=rows.filter(function(o){return o.seller_id===UID});
+ var sum=function(a){return a.reduce(function(t,o){return t+Number(o.seller_amount)},0)};
+ var hold=se.filter(function(o){return o.status==='paid'||o.status==='delivered'}),pend=se.filter(function(o){return o.status==='completed'&&o.payout_status==='pending'});
+ var T=function(c,l,v){return '<div class="wb '+c+'"><small>'+l+'</small><div>'+v+'</div></div>'};
+ $('app').innerHTML='<section class="sec fade"><h2>Личный кабинет</h2><div class="prof">'+av(ME.avatar,56)+'<div style="flex:1"><b>'+esc(ME.username)+'</b><div class="hint" style="margin:0">Комиссия Winplay — '+CFG.fee_percent+'% с успешной продажи</div></div><button class="btn ghost sm" data-act="identity">Изменить</button></div><div class="wal">'+T('','Активные объявления',n.count||0)+T('','Покупки',bu.length)+T('','Продажи',se.length)+T('','Споры',rows.filter(function(o){return o.status==='disputed'}).length)+T('hold','В сделках (удерживается)',money(sum(hold),'RUB'))+T('free','Ожидает выплаты',money(sum(pend),'RUB'))+'</div><p class="hint" style="margin:-6px 0 16px">Суммы посчитаны по вашим заказам. Это не баланс: автовыплаты подключатся вместе с платёжным партнёром.</p><div class="links"><a class="btn ghost" href="#orders">📦 Заказы</a><a class="btn ghost" href="#mine">🗂 Мои объявления</a><a class="btn ghost" href="#chats">💬 Сообщения</a><a class="btn" href="#sell">＋ Опубликовать</a></div></section>';
+}
 function route(){
- var h=(location.hash||'#feed').slice(1);V=['feed','sell','chats'].indexOf(h)>-1?h:'feed';window.scrollTo(0,0);chrome();
+ var h=(location.hash||'#feed').slice(1);V=['feed','sell','mine','orders','chats','cabinet'].indexOf(h)>-1?h:'feed';window.scrollTo(0,0);chrome();
  if(V==='feed'){feed();if(!S.loaded){loadItems().then(function(){if(V==='feed')feed()})}}
  else if(V==='sell')sell();
- else if(V==='mine')myItems();
+ else if(V==='mine')myItems();else if(V==='orders')ordersPage();else if(V==='cabinet')cabinet();
  else chatsPage();
  chrome();
 }
@@ -301,7 +384,16 @@ document.addEventListener('click',async function(e){
   else if(a==='open')item(id);
   else if(a==='edit-item')editItem(id);
   else if(a==='toggle-item'){if(confirm(b.dataset.status==='active'?'Снять объявление с продажи?':'Вернуть объявление в продажу?'))await toggleItem(id,b.dataset.status)}
-  else if(a==='save-edit'){var title=$('et').value.trim(),desc=$('ed').value.trim(),price=Number($('ep').value);if(title.length<3||desc.length<10||!(price>0)){ $('ee').textContent='Проверьте название, описание и цену.';return}b.disabled=true;var up=await sb.from('items').update({title:title,description:desc,price:price,currency:$('ec').value}).eq('id',id).eq('seller_id',UID).select('id').single();if(up.error){b.disabled=false;$('ee').textContent=up.error.message;return}closeM();await loadItems();toast('Изменения сохранены');if(V==='mine')await myItems();else feed()}
+  else if(a==='save-edit'){var title=$('et').value.trim(),desc=$('ed').value.trim(),price=Number($('ep').value);if(title.length<3||desc.length<10||!(price>0)){ $('ee').textContent='Проверьте название, описание и цену.';return}b.disabled=true;var up=await sb.from('items').update({title:title,description:desc,price:price,currency:$('ec').value,category:$('ecat').value}).eq('id',id).eq('seller_id',UID).select('id').single();if(up.error){b.disabled=false;$('ee').textContent=up.error.message;return}closeM();await loadItems();toast('Изменения сохранены');if(V==='mine')await myItems();else feed()}
+  else if(a==='reset-f'){F={cat:'',min:'',max:'',sort:'new'};Q='';$('q').value='';$('app').dataset.q='';feed()}
+  else if(a==='buy'){b.disabled=true;var bo=await sb.rpc('wp_create_order',{p_item:Number(id)});if(bo.error){b.disabled=false;throw bo.error}closeM();OT='buy';location.hash='#orders';toast('Заказ оформлен. Он ждёт оплаты: приём платежей пока не подключён.')}
+  else if(a==='promo')promoM(id);
+  else if(a==='otab'){OT=id;renderOrders()}
+  else if(a==='ord'){var op=b.dataset.op;
+   if(op==='dispute'){openM('<button class="x" data-act="close">×</button><h2>Открыть спор</h2><p style="color:var(--muted)">Опишите, что пошло не так. Решение примет администрация Winplay.</p><label class="fld">Суть проблемы<textarea id="dr" maxlength="1000"></textarea></label><div class="err" id="de"></div><button class="btn" style="width:100%" data-act="ord-dispute" data-id="'+esc(id)+'">Открыть спор</button>');return}
+   if((op==='confirm'&&!confirm('Подтвердить получение товара? Сумма будет передана продавцу, отменить это нельзя.'))||(op==='cancel'&&!confirm('Отменить заказ?')))return;
+   await ordAct(id,op)}
+  else if(a==='ord-dispute'){var rs=$('dr').value.trim();if(rs.length<10){$('de').textContent='Опишите проблему (от 10 символов).';return}await ordAct(id,'dispute',rs);closeM()}
   else if(a==='identity')identityM();
   else if(a==='avp'){var ix=safeIndex(b.dataset.i,AV.length);document.querySelectorAll('#avs button').forEach(function(x){x.classList.toggle('on',x===b)});b.dataset.i=ix}
   else if(a==='saveidentity'){
@@ -317,7 +409,7 @@ document.addEventListener('click',async function(e){
    b.disabled=true;er2.textContent='';
    try{await ensureProfile()}catch(authErr){b.disabled=false;er2.textContent='Ошибка профиля: '+(authErr&&authErr.message?authErr.message:String(authErr));return}
    if(!UID){b.disabled=false;er2.textContent='Аккаунт не определён. Обновите страницу.';return}
-   var r=await sb.from('items').insert({seller_id:UID,seller_name:ME.username,seller_avatar:ME.avatar,title:t,description:d,price:pr,currency:$('c').value,image:IMG,emoji:'🛍️',cover:Math.floor(Math.random()*6),status:'active'});
+   var r=await sb.from('items').insert({seller_id:UID,seller_name:ME.username,seller_avatar:ME.avatar,title:t,description:d,price:pr,currency:$('c').value,image:IMG,category:$('cat').value,emoji:'🛍️',cover:Math.floor(Math.random()*6),status:'active'});
    if(r.error){b.disabled=false;er2.textContent=r.error.message;return}
    IMG=null;await loadItems();location.hash='#feed';await route();toast('Предложение опубликовано для всех');
   }
@@ -328,7 +420,7 @@ var st;$('q').addEventListener('input',function(){Q=this.value;clearTimeout(st);
 window.addEventListener('hashchange',route);
 (async function init(){
  if(!sb){$('app').innerHTML='<div class="empty"><b>Нет связи с сервером</b>Не загрузилась библиотека. Проверьте интернет и обновите страницу.</div>';chrome();return}
- try{await ensureProfile();subItems();await route()}catch(e){err(e);$('app').innerHTML='<div class="empty"><b>Не удалось создать анонимный профиль</b>Включите Anonymous Sign-Ins в Supabase Auth и обновите страницу.</div>';chrome()}
+ try{await ensureProfile();subItems();await loadCfg();await route()}catch(e){err(e);$('app').innerHTML='<div class="empty"><b>Не удалось создать анонимный профиль</b>Включите Anonymous Sign-Ins в Supabase Auth и обновите страницу.</div>';chrome()}
 })();
 </script>
 </body>
