@@ -131,6 +131,10 @@ button,input,textarea,select{font:inherit;color:inherit}
 .mine:last-child{border:0}.mine b{flex:1;font-weight:500}
 .fade{animation:fade .45s both}@keyframes fade{from{opacity:0;transform:translateY(12px)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* ---- чаты ---- */
+.chatlist{display:grid;gap:10px}.chatrow{display:flex;align-items:center;gap:12px;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--s1);cursor:pointer;text-align:left;width:100%}.chatrow:hover{border-color:var(--em)}.chatrow small{display:block;color:var(--muted)}.messages{display:flex;flex-direction:column;gap:10px;max-height:55vh;overflow:auto;padding:8px 2px}.msg{max-width:84%;padding:10px 13px;border-radius:16px;background:var(--s2);overflow-wrap:anywhere}.msg.mine{align-self:flex-end;background:color-mix(in srgb,var(--em) 18%,var(--s1))}.msg small{display:block;color:var(--muted);font-size:11px;margin-top:4px}.chatcompose{display:flex;gap:8px;margin-top:12px}.chatcompose input{min-width:0;flex:1;border:1px solid var(--line);border-radius:99px;padding:11px 14px;background:var(--bg)}
+
 </style>
 </head>
 <body>
@@ -162,7 +166,7 @@ function safeImage(value){if(typeof value!=='string'||!value)return '';if(/^data
 function ago(t){var s=(Date.now()-new Date(t).getTime())/1000;if(s<60)return 'только что';if(s<3600)return Math.floor(s/60)+' мин назад';if(s<86400)return Math.floor(s/3600)+' ч назад';return Math.floor(s/86400)+' дн назад'}
 var $=function(id){return document.getElementById(id)},Q='',V='feed',tt,IMG=null;
 function readIdentity(){try{var x=JSON.parse(localStorage.getItem('winplay_identity')||'null');if(x&&typeof x.username==='string')return {username:x.username.slice(0,20),avatar:safeIndex(x.avatar,AV.length)}}catch(e){}return {username:'Гость',avatar:0}}
-var ME=readIdentity(),S={items:[],loaded:false};
+var ME=readIdentity(),UID=null,S={items:[],loaded:false},ACTIVE_CHAT=null,CHAT_TIMER=null;
 function saveIdentity(){try{localStorage.setItem('winplay_identity',JSON.stringify(ME))}catch(e){toast('Не удалось сохранить никнейм на этом устройстве')}}
 function toast(m){var t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(function(){t.classList.remove('on')},3400)}
 function err(e){toast(e&&e.message?e.message:'Что-то пошло не так')}
@@ -174,7 +178,7 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('md').hi
 var ICON={lock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'};
 /* ---- общие предложения ---- */
 async function loadItems(){
- var r=await sb.from('items').select('id,seller_name,seller_avatar,title,description,price,currency,image,emoji,cover,status,created_at').eq('status','active').order('created_at',{ascending:false}).limit(100);
+ var r=await sb.from('items').select('id,seller_id,seller_name,seller_avatar,title,description,price,currency,image,emoji,cover,status,created_at').eq('status','active').order('created_at',{ascending:false}).limit(100);
  if(r.error){err(r.error);return}S.items=r.data||[];S.loaded=true;
 }
 var CH1=null;
@@ -184,7 +188,7 @@ setInterval(async function(){if(document.hidden||!sb||polling)return;polling=tru
 /* ---- шапка ---- */
 function chrome(){
  $('hr').innerHTML='<button class="ib" style="border:0;background:none;width:auto;border-radius:99px;padding:0 8px;gap:7px;display:flex" data-act="identity" aria-label="Мой никнейм и аватар">'+av(ME.avatar,34)+'<span style="font-size:13px;max-width:90px;overflow:hidden;text-overflow:ellipsis">'+esc(ME.username)+'</span></button>';
- var l=[['feed','Лента'],['sell','Опубликовать']];
+ var l=[['feed','Лента'],['sell','Опубликовать'],['chats','Сообщения']];
  $('nav').innerHTML=l.map(function(x){return '<a href="#'+x[0]+'" class="'+(V===x[0]?'on':'')+'">'+x[1]+'</a>'}).join('');
 }
 /* ---- экраны ---- */
@@ -203,31 +207,71 @@ function sell(){
 }
 function readImg(f,cb){var r=new FileReader();r.onerror=function(){cb('Не удалось прочитать файл')};r.onabort=function(){cb('Чтение файла отменено')};r.onload=function(){var im=new Image();im.onerror=function(){cb('Не удалось открыть картинку')};im.onload=function(){try{if(!im.width||!im.height){cb('У картинки некорректные размеры');return}var k=Math.min(1,560/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));var ctx=c.getContext('2d');if(!ctx){cb('Не удалось обработать картинку');return}ctx.drawImage(im,0,0,c.width,c.height);cb(null,c.toDataURL('image/jpeg',.65))}catch(e){cb('Не удалось обработать картинку')}};im.src=r.result};try{r.readAsDataURL(f)}catch(e){cb('Не удалось прочитать файл')}}
 function identityM(){
- openM('<button class="x" data-act="close" aria-label="Закрыть">×</button><h2>Ваш никнейм</h2><label class="fld">Никнейм<input id="nick" maxlength="20" value="'+esc(ME.username)+'" placeholder="Введите никнейм"></label><div class="fld">Аватар<div class="avs" id="avs">'+AV.map(function(a,i){return '<button class="'+(i===ME.avatar?'on':'')+'" data-act="avp" data-i="'+i+'" aria-label="Аватар '+(i+1)+'">'+av(i,60)+'</button>'}).join('')+'</div></div><div class="err" id="ae"></div><button class="btn" style="width:100%" data-act="saveidentity">Сохранить</button><p style="font-size:12px;color:var(--muted);margin-bottom:0">Никнейм и аватар сохраняются только в этом браузере. Они не являются подтверждением личности.</p>');
+ openM('<button class="x" data-act="close" aria-label="Закрыть">×</button><h2>Ваш никнейм</h2><label class="fld">Никнейм<input id="nick" maxlength="20" value="'+esc(ME.username)+'" placeholder="Введите никнейм"></label><div class="fld">Аватар<div class="avs" id="avs">'+AV.map(function(a,i){return '<button class="'+(i===ME.avatar?'on':'')+'" data-act="avp" data-i="'+i+'" aria-label="Аватар '+(i+1)+'">'+av(i,60)+'</button>'}).join('')+'</div></div><div class="err" id="ae"></div><button class="btn" style="width:100%" data-act="saveidentity">Сохранить</button><p style="font-size:12px;color:var(--muted);margin-bottom:0">Профиль привязан к анонимному ID Winplay. Пароль и почта не нужны. При очистке данных браузера доступ к этому профилю может потеряться.</p>');
 }
 function item(id){
  var i=S.items.find(function(x){return String(x.id)===String(id)});if(!i)return;
  var seller=i.seller_name||'Продавец';
- openM('<button class="x" data-act="close" aria-label="Закрыть">×</button><div class="big">'+(i.image?'<div class="cv" style="--a:#222;--b:#222;height:100%">'+cover(i)+'</div>':cover(i))+'</div><h2>'+esc(i.title)+'</h2><div class="pr" style="font-size:26px;margin-bottom:8px">'+money(i.price,i.currency)+'</div><p style="color:var(--muted);white-space:pre-wrap;margin:0 0 12px">'+esc(i.description)+'</p><div class="sl" style="margin-bottom:6px">'+av(i.seller_avatar,30)+'<span>Автор предложения <b style="color:var(--ink)">'+esc(seller)+'</b></span></div><div class="safe">'+ICON.lock+'<span>Перед покупкой самостоятельно согласуйте с автором условия и способ передачи товара. Встроенная оплата на сайте пока не подключена.</span></div>');
+ openM('<button class="x" data-act="close" aria-label="Закрыть">×</button><div class="big">'+(i.image?'<div class="cv" style="--a:#222;--b:#222;height:100%">'+cover(i)+'</div>':cover(i))+'</div><h2>'+esc(i.title)+'</h2><div class="pr" style="font-size:26px;margin-bottom:8px">'+money(i.price,i.currency)+'</div><p style="color:var(--muted);white-space:pre-wrap;margin:0 0 12px">'+esc(i.description)+'</p><div class="sl" style="margin-bottom:6px">'+av(i.seller_avatar,30)+'<span>Автор предложения <b style="color:var(--ink)">'+esc(seller)+'</b></span></div><div class="safe">'+ICON.lock+'<span>Общайтесь с продавцом внутри Winplay. Не отправляйте пароли и коды подтверждения.</span></div>'+(i.seller_id&&i.seller_id!==UID?'<button class="btn" style="width:100%;margin-top:12px" data-act="chat-start" data-id="'+esc(i.id)+'" data-seller-id="'+esc(i.seller_id)+'">Написать продавцу</button>':(i.seller_id===UID?'<p style="color:var(--muted)">Это ваше предложение.</p>':'<p style="color:var(--muted)">Для старого объявления чат недоступен. Новые объявления поддерживают переписку.</p>')));
+}
+async function ensureProfile(){
+ var au=await sb.auth.getSession();
+ if(au.data&&au.data.session&&au.data.session.user){UID=au.data.session.user.id}
+ else {var sign=await sb.auth.signInAnonymously();if(sign.error)throw sign.error;UID=sign.data.user.id}
+ var got=await sb.from('wp_profiles').select('nickname,avatar').eq('user_id',UID).maybeSingle();
+ if(got.error)throw got.error;
+ if(got.data){ME={username:got.data.nickname,avatar:safeIndex(got.data.avatar,AV.length)};saveIdentity()}
+ else {var ins=await sb.from('wp_profiles').insert({user_id:UID,nickname:ME.username,avatar:ME.avatar});if(ins.error)throw ins.error}
+}
+async function chatsPage(){
+ if(!UID){$('app').innerHTML='<div class="empty">Подключаем ваш профиль…</div>';return}
+ var r=await sb.from('wp_conversations').select('id,item_id,buyer_id,seller_id,created_at,items(title)').or('buyer_id.eq.'+UID+',seller_id.eq.'+UID).order('created_at',{ascending:false});
+ if(r.error){$('app').innerHTML='<div class="empty">Не удалось загрузить чаты: '+esc(r.error.message)+'</div>';return}
+ var rows=r.data||[];
+ $('app').innerHTML='<section class="sec fade"><h2>Сообщения</h2>'+(rows.length?'<div class="chatlist">'+rows.map(function(c){return '<button class="chatrow" data-act="chat-open" data-id="'+esc(c.id)+'"><span class="av" style="--a:#34E3A2;--b:#0E7C86">💬</span><span><b>'+esc(c.items&&c.items.title||'Объявление Winplay')+'</b><small>Открыть переписку</small></span></button>'}).join('')+'</div>':'<div class="empty"><b>Пока нет переписок</b>Откройте объявление и нажмите «Написать продавцу».</div>')+'</section>';
+}
+async function startChat(itemId,sellerId){
+ if(!UID){toast('Профиль ещё загружается');return}
+ if(sellerId===UID){toast('Нельзя написать самому себе');return}
+ var q=await sb.from('wp_conversations').select('id').eq('item_id',itemId).eq('buyer_id',UID).maybeSingle();if(q.error)throw q.error;
+ var cid=q.data&&q.data.id;
+ if(!cid){var ins=await sb.from('wp_conversations').insert({item_id:Number(itemId),buyer_id:UID,seller_id:sellerId}).select('id').single();if(ins.error){if(ins.error.code==='23505'){var again=await sb.from('wp_conversations').select('id').eq('item_id',itemId).eq('buyer_id',UID).single();if(again.error)throw again.error;cid=again.data.id}else throw ins.error}else cid=ins.data.id}
+ await openChat(cid);
+}
+async function openChat(cid){
+ ACTIVE_CHAT=cid;
+ var c=await sb.from('wp_conversations').select('id,item_id,items(title)').eq('id',cid).single();if(c.error)throw c.error;
+ openM('<button class="x" data-act="close">×</button><h2>Чат</h2><p style="color:var(--muted);margin-top:-6px">'+esc(c.data.items&&c.data.items.title||'Объявление')+'</p><div id="chatmsgs" class="messages">Загружаем сообщения…</div><form id="chatform" class="chatcompose"><input id="chattext" maxlength="2000" placeholder="Ваше сообщение…" autocomplete="off" required><button class="btn sm" type="submit">Отправить</button></form><p style="font-size:12px;color:var(--muted)">Не отправляйте пароли, коды подтверждения и личные данные.</p>');
+ await loadChatMessages();
+ if(CHAT_TIMER)clearInterval(CHAT_TIMER);CHAT_TIMER=setInterval(function(){if(ACTIVE_CHAT===cid&&!$('md').hidden)loadChatMessages()},4000);
+ $('chatform').addEventListener('submit',async function(e){e.preventDefault();var inp=$('chattext'),body=inp.value.trim();if(!body)return;inp.disabled=true;var r=await sb.from('wp_messages').insert({conversation_id:cid,sender_id:UID,body:body});inp.disabled=false;if(r.error){err(r.error);return}inp.value='';await loadChatMessages()});
+}
+async function loadChatMessages(){
+ if(!ACTIVE_CHAT)return;var r=await sb.from('wp_messages').select('id,sender_id,sender_name,sender_avatar,body,created_at').eq('conversation_id',ACTIVE_CHAT).order('created_at',{ascending:true}).limit(200);
+ if(r.error){$('chatmsgs').textContent=r.error.message;return}
+ var box=$('chatmsgs');if(!box)return;box.innerHTML=(r.data||[]).map(function(m){return '<div class="msg '+(m.sender_id===UID?'mine':'')+'">'+(m.sender_id===UID?'':('<b>'+esc(m.sender_name||'Пользователь')+'</b><br>'))+esc(m.body)+'<small>'+new Date(m.created_at).toLocaleString('ru-RU')+'</small></div>'}).join('')||'<p style="color:var(--muted);text-align:center">Начните переписку</p>';box.scrollTop=box.scrollHeight;
 }
 function route(){
- var h=(location.hash||'#feed').slice(1);V=['feed','sell'].indexOf(h)>-1?h:'feed';window.scrollTo(0,0);chrome();
+ var h=(location.hash||'#feed').slice(1);V=['feed','sell','chats'].indexOf(h)>-1?h:'feed';window.scrollTo(0,0);chrome();
  if(V==='feed'){feed();if(!S.loaded){loadItems().then(function(){if(V==='feed')feed()})}}
- else sell();
+ else if(V==='sell')sell();
+ else chatsPage();
  chrome();
 }
 /* ---- действия ---- */
 document.addEventListener('click',async function(e){
  var b=e.target.closest('[data-act]');if(!b)return;var a=b.dataset.act,id=b.dataset.id;
  try{
-  if(a==='close')closeM();
+  if(a==='close'){closeM();ACTIVE_CHAT=null;if(CHAT_TIMER)clearInterval(CHAT_TIMER)}
+  else if(a==='chat-start'){await startChat(id,b.dataset.sellerId)}
+  else if(a==='chat-open'){await openChat(id)}
   else if(a==='open')item(id);
   else if(a==='identity')identityM();
   else if(a==='avp'){var ix=safeIndex(b.dataset.i,AV.length);document.querySelectorAll('#avs button').forEach(function(x){x.classList.toggle('on',x===b)});b.dataset.i=ix}
   else if(a==='saveidentity'){
    var n=$('nick').value.trim(),sel=document.querySelector('#avs button.on'),avatar=sel?safeIndex(sel.dataset.i,AV.length):ME.avatar;
    if(!/^[A-Za-zА-Яа-яЁё0-9 _-]{2,20}$/.test(n)){$('ae').textContent='Введите никнейм от 2 до 20 символов.';return}
-   ME={username:n,avatar:avatar};saveIdentity();closeM();chrome();toast('Никнейм и аватар сохранены');
+   ME={username:n,avatar:avatar};saveIdentity();if(UID){var prf=await sb.from('wp_profiles').upsert({user_id:UID,nickname:ME.username,avatar:ME.avatar},{onConflict:'user_id'});if(prf.error){err(prf.error);return}}closeM();chrome();toast('Никнейм и аватар сохранены');
   }
   else if(a==='publish'){
    var t=$('t').value.trim(),d=$('d').value.trim(),pr=Number($('p').value),er2=$('er');
@@ -235,7 +279,7 @@ document.addEventListener('click',async function(e){
    if(d.length<10){er2.textContent='Опишите предложение подробнее (от 10 символов)';return}
    if(!(pr>0)||pr>=1e9){er2.textContent='Укажите цену';return}
    b.disabled=true;er2.textContent='';
-   var r=await sb.from('items').insert({seller_name:ME.username,seller_avatar:ME.avatar,title:t,description:d,price:pr,currency:$('c').value,image:IMG,emoji:'🛍️',cover:Math.floor(Math.random()*6),status:'active'});
+   var r=await sb.from('items').insert({seller_id:UID,seller_name:ME.username,seller_avatar:ME.avatar,title:t,description:d,price:pr,currency:$('c').value,image:IMG,emoji:'🛍️',cover:Math.floor(Math.random()*6),status:'active'});
    if(r.error){b.disabled=false;er2.textContent=r.error.message;return}
    IMG=null;await loadItems();location.hash='#feed';await route();toast('Предложение опубликовано для всех');
   }
@@ -246,7 +290,7 @@ var st;$('q').addEventListener('input',function(){Q=this.value;clearTimeout(st);
 window.addEventListener('hashchange',route);
 (async function init(){
  if(!sb){$('app').innerHTML='<div class="empty"><b>Нет связи с сервером</b>Не загрузилась библиотека. Проверьте интернет и обновите страницу.</div>';chrome();return}
- subItems();await route();
+ try{await ensureProfile();subItems();await route()}catch(e){err(e);$('app').innerHTML='<div class="empty"><b>Не удалось создать анонимный профиль</b>Включите Anonymous Sign-Ins в Supabase Auth и обновите страницу.</div>';chrome()}
 })();
 </script>
 </body>
