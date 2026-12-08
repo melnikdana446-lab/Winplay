@@ -301,6 +301,8 @@ document.addEventListener('click',async function(e){
    if(d.length<10){er2.textContent='Опишите предложение подробнее (от 10 символов)';return}
    if(!(pr>0)||pr>=1e9){er2.textContent='Укажите цену';return}
    b.disabled=true;er2.textContent='';
+   try{await ensureProfile()}catch(authErr){b.disabled=false;er2.textContent='Не удалось подтвердить аккаунт. Обновите страницу и попробуйте снова.';return}
+   if(!UID){b.disabled=false;er2.textContent='Аккаунт не определён. Обновите страницу.';return}
    var r=await sb.from('items').insert({seller_id:UID,seller_name:ME.username,seller_avatar:ME.avatar,title:t,description:d,price:pr,currency:$('c').value,image:IMG,emoji:'🛍️',cover:Math.floor(Math.random()*6),status:'active'});
    if(r.error){b.disabled=false;er2.textContent=r.error.message;return}
    IMG=null;await loadItems();location.hash='#feed';await route();toast('Предложение опубликовано для всех');
