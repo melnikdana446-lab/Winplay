@@ -128,7 +128,7 @@ button,input,textarea,select{font:inherit;color:inherit}
 .prev{width:100%;max-height:180px;object-fit:cover;border-radius:14px;margin-top:8px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .mine{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
-.mine:last-child{border:0}.mine b{flex:1;font-weight:500}
+.mine:last-child{border:0}.mine b{flex:1;font-weight:500}.manage-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.manage-actions .btn{flex:1;min-width:120px}.status-pill{display:inline-block;padding:4px 9px;border-radius:99px;background:var(--s2);font-size:12px;color:var(--muted)}
 .fade{animation:fade .45s both}@keyframes fade{from{opacity:0;transform:translateY(12px)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
@@ -166,7 +166,7 @@ function safeImage(value){if(typeof value!=='string'||!value)return '';if(/^data
 function ago(t){var s=(Date.now()-new Date(t).getTime())/1000;if(s<60)return 'только что';if(s<3600)return Math.floor(s/60)+' мин назад';if(s<86400)return Math.floor(s/3600)+' ч назад';return Math.floor(s/86400)+' дн назад'}
 var $=function(id){return document.getElementById(id)},Q='',V='feed',tt,IMG=null;
 function readIdentity(){try{var x=JSON.parse(localStorage.getItem('winplay_identity')||'null');if(x&&typeof x.username==='string')return {username:x.username.slice(0,20),avatar:safeIndex(x.avatar,AV.length)}}catch(e){}return {username:'Гость',avatar:0}}
-var ME=readIdentity(),UID=null,S={items:[],loaded:false},ACTIVE_CHAT=null,CHAT_TIMER=null;
+var ME=readIdentity(),UID=null,S={items:[],loaded:false},MY_ITEMS=[],ACTIVE_CHAT=null,CHAT_TIMER=null;
 function saveIdentity(){try{localStorage.setItem('winplay_identity',JSON.stringify(ME))}catch(e){toast('Не удалось сохранить никнейм на этом устройстве')}}
 function toast(m){var t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(function(){t.classList.remove('on')},3400)}
 function err(e){toast(e&&e.message?e.message:'Что-то пошло не так')}
@@ -188,7 +188,7 @@ setInterval(async function(){if(document.hidden||!sb||polling)return;polling=tru
 /* ---- шапка ---- */
 function chrome(){
  $('hr').innerHTML='<button class="ib" style="border:0;background:none;width:auto;border-radius:99px;padding:0 8px;gap:7px;display:flex" data-act="identity" aria-label="Мой никнейм и аватар">'+av(ME.avatar,34)+'<span style="font-size:13px;max-width:90px;overflow:hidden;text-overflow:ellipsis">'+esc(ME.username)+'</span></button>';
- var l=[['feed','Лента'],['sell','Опубликовать'],['chats','Сообщения']];
+ var l=[['feed','Лента'],['sell','Опубликовать'],['mine','Мои объявления'],['chats','Сообщения']];
  $('nav').innerHTML=l.map(function(x){return '<a href="#'+x[0]+'" class="'+(V===x[0]?'on':'')+'">'+x[1]+'</a>'}).join('');
 }
 /* ---- экраны ---- */
@@ -205,14 +205,32 @@ function sell(){
  $('app').innerHTML='<section class="sec fade"><h2>Новое предложение</h2><div style="max-width:520px"><p style="color:var(--muted)">Публикация появится в общей ленте и будет видна всем посетителям.</p><label class="fld">Название<input id="t" maxlength="80" placeholder="Что вы предлагаете"></label><label class="fld">Описание<textarea id="d" maxlength="600" placeholder="Подробно опишите товар или услугу"></textarea></label><div class="two"><label class="fld">Цена<input id="p" type="number" inputmode="decimal" min="0.01" step="0.01" max="999999999" placeholder="0"></label><label class="fld">Валюта<select id="c">'+Object.keys(CUR).map(function(k){return '<option value="'+k+'">'+k+' '+CUR[k]+'</option>'}).join('')+'</select></label></div><label class="fld">Картинка<input id="im" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label><img id="pv" class="prev" alt="" hidden><div class="err" id="er"></div><button class="btn" data-act="publish">Опубликовать</button></div></section>';
  IMG=null;$('im').onchange=function(){var f=this.files[0];IMG=null;$('pv').hidden=true;if(!f)return;var er=$('er');if(!/^image\/(jpeg|png|webp|gif)$/i.test(f.type)){er.textContent='Выберите JPG, PNG, WebP или GIF.';this.value='';return}if(f.size>5*1024*1024){er.textContent='Размер картинки не должен превышать 5 МБ.';this.value='';return}er.textContent='';readImg(f,function(error,data){if(error){er.textContent=error;return}IMG=data;$('pv').src=data;$('pv').hidden=false})};
 }
+async function myItems(){
+ $('app').innerHTML='<section class="sec fade"><h2>Мои объявления</h2><p style="color:var(--muted)">Здесь находятся ваши активные и снятые с продажи предложения.</p><div class="empty">Загружаем ваши объявления…</div></section>';
+ var r=await sb.from('items').select('id,seller_id,seller_name,seller_avatar,title,description,price,currency,image,emoji,cover,status,created_at').eq('seller_id',UID).order('created_at',{ascending:false}).limit(100);
+ if(r.error){$('app').innerHTML='<div class="empty">Не удалось загрузить объявления: '+esc(r.error.message)+'</div>';return}
+ var rows=r.data||[];MY_ITEMS=rows;
+ $('app').innerHTML='<section class="sec fade"><div class="row"><h2>Мои объявления</h2><a class="btn sm" href="#sell">＋ Добавить</a></div><p style="color:var(--muted)">Редактируйте объявления или временно снимайте их с продажи.</p>'+(rows.length?'<div class="grid">'+rows.map(function(i,k){return '<article class="card" style="--i:'+Math.min(k,12)+'"><div data-act="open" data-id="'+esc(i.id)+'">'+(safeImage(i.image)?'<div class="cv" style="--a:#222;--b:#222">'+cover(i)+'</div>':cover(i))+'</div><div class="cb"><h3>'+esc(i.title)+'</h3><div class="pr">'+money(i.price,i.currency)+'</div><span class="status-pill">'+(i.status==='active'?'В продаже':'Снято с продажи')+'</span><div class="manage-actions"><button class="btn ghost sm" data-act="edit-item" data-id="'+esc(i.id)+'">✏️ Изменить</button><button class="btn amber sm" data-act="toggle-item" data-id="'+esc(i.id)+'" data-status="'+esc(i.status)+'">'+(i.status==='active'?'Снять':'Выставить')+'</button></div></div></article>'}).join('')+'</div>':'<div class="empty"><b>У вас пока нет объявлений</b>Нажмите «Добавить», чтобы создать первое.</div>')+'</section>';
+}
+function editItem(id){
+ var i=MY_ITEMS.concat(S.items).find(function(x){return String(x.id)===String(id)});if(!i){toast('Обновите страницу и откройте «Мои объявления»');return}
+ openM('<button class="x" data-act="close">×</button><h2>Редактировать объявление</h2><label class="fld">Название<input id="et" maxlength="80" value="'+esc(i.title)+'"></label><label class="fld">Описание<textarea id="ed" maxlength="600">'+esc(i.description)+'</textarea></label><div class="two"><label class="fld">Цена<input id="ep" type="number" min="0.01" step="0.01" value="'+esc(i.price)+'"></label><label class="fld">Валюта<select id="ec">'+Object.keys(CUR).map(function(k){return '<option value="'+k+'" '+(k===i.currency?'selected':'')+'>'+k+' '+CUR[k]+'</option>'}).join('')+'</select></label></div><div class="err" id="ee"></div><button class="btn" style="width:100%" data-act="save-edit" data-id="'+esc(i.id)+'">Сохранить изменения</button>');
+}
+async function toggleItem(id,status){
+ var next=status==='active'?'paused':'active';
+ var r=await sb.from('items').update({status:next}).eq('id',id).eq('seller_id',UID).select('id').single();
+ if(r.error)throw r.error;
+ await loadItems();toast(next==='active'?'Объявление снова в продаже':'Объявление снято с продажи');
+ if(V==='mine')await myItems();else if(!$('md').hidden)item(id);
+}
 function readImg(f,cb){var r=new FileReader();r.onerror=function(){cb('Не удалось прочитать файл')};r.onabort=function(){cb('Чтение файла отменено')};r.onload=function(){var im=new Image();im.onerror=function(){cb('Не удалось открыть картинку')};im.onload=function(){try{if(!im.width||!im.height){cb('У картинки некорректные размеры');return}var k=Math.min(1,560/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));var ctx=c.getContext('2d');if(!ctx){cb('Не удалось обработать картинку');return}ctx.drawImage(im,0,0,c.width,c.height);cb(null,c.toDataURL('image/jpeg',.65))}catch(e){cb('Не удалось обработать картинку')}};im.src=r.result};try{r.readAsDataURL(f)}catch(e){cb('Не удалось прочитать файл')}}
 function identityM(){
  openM('<button class="x" data-act="close" aria-label="Закрыть">×</button><h2>Ваш никнейм</h2><label class="fld">Никнейм<input id="nick" maxlength="20" value="'+esc(ME.username)+'" placeholder="Введите никнейм"></label><div class="fld">Аватар<div class="avs" id="avs">'+AV.map(function(a,i){return '<button class="'+(i===ME.avatar?'on':'')+'" data-act="avp" data-i="'+i+'" aria-label="Аватар '+(i+1)+'">'+av(i,60)+'</button>'}).join('')+'</div></div><div class="err" id="ae"></div><button class="btn" style="width:100%" data-act="saveidentity">Сохранить</button><p style="font-size:12px;color:var(--muted);margin-bottom:0">Профиль привязан к анонимному ID Winplay. Пароль и почта не нужны. При очистке данных браузера доступ к этому профилю может потеряться.</p>');
 }
 function item(id){
- var i=S.items.find(function(x){return String(x.id)===String(id)});if(!i)return;
+ var i=S.items.concat(MY_ITEMS).find(function(x){return String(x.id)===String(id)});if(!i)return;
  var seller=i.seller_name||'Продавец';
- openM('<button class="x" data-act="close" aria-label="Закрыть">×</button><div class="big">'+(i.image?'<div class="cv" style="--a:#222;--b:#222;height:100%">'+cover(i)+'</div>':cover(i))+'</div><h2>'+esc(i.title)+'</h2><div class="pr" style="font-size:26px;margin-bottom:8px">'+money(i.price,i.currency)+'</div><p style="color:var(--muted);white-space:pre-wrap;margin:0 0 12px">'+esc(i.description)+'</p><div class="sl" style="margin-bottom:6px">'+av(i.seller_avatar,30)+'<span>Автор предложения <b style="color:var(--ink)">'+esc(seller)+'</b></span></div><div class="safe">'+ICON.lock+'<span>Общайтесь с продавцом внутри Winplay. Не отправляйте пароли и коды подтверждения.</span></div>'+(i.seller_id&&i.seller_id!==UID?'<button class="btn" style="width:100%;margin-top:12px" data-act="chat-start" data-id="'+esc(i.id)+'" data-seller-id="'+esc(i.seller_id)+'">Написать продавцу</button>':(i.seller_id===UID?'<p style="color:var(--muted)">Это ваше предложение.</p>':'<p style="color:var(--muted)">Для старого объявления чат недоступен. Новые объявления поддерживают переписку.</p>')));
+ openM('<button class="x" data-act="close" aria-label="Закрыть">×</button><div class="big">'+(i.image?'<div class="cv" style="--a:#222;--b:#222;height:100%">'+cover(i)+'</div>':cover(i))+'</div><h2>'+esc(i.title)+'</h2><div class="pr" style="font-size:26px;margin-bottom:8px">'+money(i.price,i.currency)+'</div><p style="color:var(--muted);white-space:pre-wrap;margin:0 0 12px">'+esc(i.description)+'</p><div class="sl" style="margin-bottom:6px">'+av(i.seller_avatar,30)+'<span>Автор предложения <b style="color:var(--ink)">'+esc(seller)+'</b></span></div><div class="safe">'+ICON.lock+'<span>Общайтесь с продавцом внутри Winplay. Не отправляйте пароли и коды подтверждения.</span></div>'+(i.seller_id&&i.seller_id!==UID?'<div class="safe"><span>Чтобы связаться с продавцом, нажмите кнопку ниже. Чат откроется прямо на сайте.</span></div><button class="btn" style="width:100%;margin-top:8px" data-act="chat-start" data-id="'+esc(i.id)+'" data-seller-id="'+esc(i.seller_id)+'">💬 Написать продавцу</button>':(i.seller_id===UID?'<p style="color:var(--muted)">Это ваше предложение.</p><div class="manage-actions"><button class="btn ghost" data-act="edit-item" data-id="'+esc(i.id)+'">✏️ Редактировать</button><button class="btn amber" data-act="toggle-item" data-id="'+esc(i.id)+'" data-status="'+esc(i.status)+'">'+(i.status==='active'?'Снять с продажи':'Вернуть в продажу')+'</button></div>':'<p style="color:var(--muted)">Для старого объявления чат недоступен. Новые объявления поддерживают переписку.</p>')));
 }
 async function ensureProfile(){
  var au=await sb.auth.getSession();
@@ -227,7 +245,7 @@ async function chatsPage(){
  if(!UID){$('app').innerHTML='<div class="empty">Подключаем ваш профиль…</div>';return}
  var r=await sb.from('wp_conversations').select('id,item_id,buyer_id,seller_id,created_at,items(title)').or('buyer_id.eq.'+UID+',seller_id.eq.'+UID).order('created_at',{ascending:false});
  if(r.error){$('app').innerHTML='<div class="empty">Не удалось загрузить чаты: '+esc(r.error.message)+'</div>';return}
- var rows=r.data||[];
+ var rows=r.data||[];MY_ITEMS=rows;
  $('app').innerHTML='<section class="sec fade"><h2>Сообщения</h2>'+(rows.length?'<div class="chatlist">'+rows.map(function(c){return '<button class="chatrow" data-act="chat-open" data-id="'+esc(c.id)+'"><span class="av" style="--a:#34E3A2;--b:#0E7C86">💬</span><span><b>'+esc(c.items&&c.items.title||'Объявление Winplay')+'</b><small>Открыть переписку</small></span></button>'}).join('')+'</div>':'<div class="empty"><b>Пока нет переписок</b>Откройте объявление и нажмите «Написать продавцу».</div>')+'</section>';
 }
 async function startChat(itemId,sellerId){
@@ -255,6 +273,7 @@ function route(){
  var h=(location.hash||'#feed').slice(1);V=['feed','sell','chats'].indexOf(h)>-1?h:'feed';window.scrollTo(0,0);chrome();
  if(V==='feed'){feed();if(!S.loaded){loadItems().then(function(){if(V==='feed')feed()})}}
  else if(V==='sell')sell();
+ else if(V==='mine')myItems();
  else chatsPage();
  chrome();
 }
@@ -266,6 +285,9 @@ document.addEventListener('click',async function(e){
   else if(a==='chat-start'){await startChat(id,b.dataset.sellerId)}
   else if(a==='chat-open'){await openChat(id)}
   else if(a==='open')item(id);
+  else if(a==='edit-item')editItem(id);
+  else if(a==='toggle-item'){if(confirm(b.dataset.status==='active'?'Снять объявление с продажи?':'Вернуть объявление в продажу?'))await toggleItem(id,b.dataset.status)}
+  else if(a==='save-edit'){var title=$('et').value.trim(),desc=$('ed').value.trim(),price=Number($('ep').value);if(title.length<3||desc.length<10||!(price>0)){ $('ee').textContent='Проверьте название, описание и цену.';return}b.disabled=true;var up=await sb.from('items').update({title:title,description:desc,price:price,currency:$('ec').value}).eq('id',id).eq('seller_id',UID).select('id').single();if(up.error){b.disabled=false;$('ee').textContent=up.error.message;return}closeM();await loadItems();toast('Изменения сохранены');if(V==='mine')await myItems();else feed()}
   else if(a==='identity')identityM();
   else if(a==='avp'){var ix=safeIndex(b.dataset.i,AV.length);document.querySelectorAll('#avs button').forEach(function(x){x.classList.toggle('on',x===b)});b.dataset.i=ix}
   else if(a==='saveidentity'){
