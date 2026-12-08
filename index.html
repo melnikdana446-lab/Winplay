@@ -234,12 +234,26 @@ function item(id){
 }
 async function ensureProfile(){
  var au=await sb.auth.getSession();
+ if(au.error)throw new Error('Не удалось проверить сессию: '+au.error.message);
  if(au.data&&au.data.session&&au.data.session.user){UID=au.data.session.user.id}
- else {var sign=await sb.auth.signInAnonymously();if(sign.error)throw sign.error;UID=sign.data.user.id}
+ else {
+  var sign=await sb.auth.signInAnonymously();
+  if(sign.error)throw new Error('Анонимный вход: '+sign.error.message);
+  if(sign.data&&sign.data.user){UID=sign.data.user.id}
+  else {
+   var fresh=await sb.auth.getSession();
+   if(fresh.error)throw new Error('Не удалось получить сессию: '+fresh.error.message);
+   if(fresh.data&&fresh.data.session&&fresh.data.session.user)UID=fresh.data.session.user.id;
+  }
+ }
+ if(!UID)throw new Error('Supabase не вернул ID пользователя. Проверьте анонимный вход.');
  var got=await sb.from('wp_profiles').select('nickname,avatar').eq('user_id',UID).maybeSingle();
- if(got.error)throw got.error;
+ if(got.error)throw new Error('Чтение профиля wp_profiles: '+got.error.message);
  if(got.data){ME={username:got.data.nickname,avatar:safeIndex(got.data.avatar,AV.length)};saveIdentity()}
- else {var ins=await sb.from('wp_profiles').insert({user_id:UID,nickname:ME.username,avatar:ME.avatar});if(ins.error)throw ins.error}
+ else {
+  var ins=await sb.from('wp_profiles').insert({user_id:UID,nickname:ME.username,avatar:ME.avatar});
+  if(ins.error)throw new Error('Создание профиля wp_profiles: '+ins.error.message);
+ }
 }
 async function chatsPage(){
  if(!UID){$('app').innerHTML='<div class="empty">Подключаем ваш профиль…</div>';return}
@@ -301,7 +315,7 @@ document.addEventListener('click',async function(e){
    if(d.length<10){er2.textContent='Опишите предложение подробнее (от 10 символов)';return}
    if(!(pr>0)||pr>=1e9){er2.textContent='Укажите цену';return}
    b.disabled=true;er2.textContent='';
-   try{await ensureProfile()}catch(authErr){b.disabled=false;er2.textContent='Не удалось подтвердить аккаунт. Обновите страницу и попробуйте снова.';return}
+   try{await ensureProfile()}catch(authErr){b.disabled=false;er2.textContent='Ошибка профиля: '+(authErr&&authErr.message?authErr.message:String(authErr));return}
    if(!UID){b.disabled=false;er2.textContent='Аккаунт не определён. Обновите страницу.';return}
    var r=await sb.from('items').insert({seller_id:UID,seller_name:ME.username,seller_avatar:ME.avatar,title:t,description:d,price:pr,currency:$('c').value,image:IMG,emoji:'🛍️',cover:Math.floor(Math.random()*6),status:'active'});
    if(r.error){b.disabled=false;er2.textContent=r.error.message;return}
