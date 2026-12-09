@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Winplay · Админ-панель</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0A0C0F;--s1:#12161B;--s2:#1A2027;--line:#252C35;--ink:#EAF1ED;--muted:#8E9AA3;--em:#34E3A2;--em-ink:#04140D;--amber:#FFB84D;--bad:#FF6B6B;--gold:#FFD166;--hd:"Exo 2",system-ui,sans-serif;--bd:Inter,system-ui,sans-serif;color-scheme:dark;box-sizing:border-box}
+*,*::before,*::after{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.55 var(--bd);min-height:100vh}
+body::before{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none;background:radial-gradient(40% 35% at 20% 15%,color-mix(in srgb,var(--em) 14%,transparent),transparent 70%),radial-gradient(35% 30% at 85% 80%,color-mix(in srgb,var(--amber) 8%,transparent),transparent 70%)}
+h1,h2,h3{font-family:var(--hd);margin:0;line-height:1.15}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--em);outline-offset:2px}
+.wrap{max-width:1200px;margin:0 auto;padding:0 18px}
+.hd{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg) 80%,transparent);backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+.hd .wrap{display:flex;align-items:center;gap:12px;height:64px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:9px;font:800 22px var(--hd);color:var(--ink);text-decoration:none}
+.badge-admin{background:var(--amber);color:#1B1100;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:800;letter-spacing:1px}
+.badge-owner{background:linear-gradient(135deg,#FFD166,#FFB84D);color:#1B1100;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:800;letter-spacing:1px}
+.spacer{flex:1}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--em);color:var(--em-ink);border:0;border-radius:99px;padding:10px 18px;font-weight:600;cursor:pointer;text-decoration:none;font-size:14px;transition:transform .15s,box-shadow .15s}
+.btn:hover{transform:translateY(-1px);box-shadow:0 8px 20px -10px var(--em)}
+.btn.sm{padding:7px 14px;font-size:13px}
+.btn.ghost{background:none;color:var(--ink);border:1px solid var(--line)}
+.btn.ghost:hover{border-color:var(--ink);box-shadow:none}
+.btn.amber{background:var(--amber);color:#1B1100}
+.btn.danger{background:none;color:var(--bad);border:1px solid color-mix(in srgb,var(--bad) 50%,var(--line))}
+.btn.danger:hover{background:color-mix(in srgb,var(--bad) 15%,var(--s1));box-shadow:none}
+.btn:disabled{opacity:.5;pointer-events:none}
+.uid{font-size:12px;color:var(--muted);font-family:ui-monospace,monospace;background:var(--s1);padding:6px 10px;border-radius:8px;border:1px solid var(--line)}
+.uid code{color:var(--em);font-weight:600}
+.admin-nav{display:flex;gap:8px;overflow-x:auto;padding:18px 0 4px}
+.admin-nav button{white-space:nowrap;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:var(--s1);font-weight:600;cursor:pointer;font-size:14px}
+.admin-nav button.on{background:var(--em);color:var(--em-ink);border-color:var(--em)}
+.admin-nav .count{background:var(--amber);color:#1B1100;border-radius:99px;padding:1px 7px;font-size:11px;margin-left:6px;font-weight:800}
+.section-title{font:800 24px var(--hd);margin:18px 0 14px}
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--s1);border:1px solid var(--line);border-radius:18px;padding:16px}
+.stat small{color:var(--muted);display:block;font-size:12px}
+.stat b{font:800 26px var(--hd);display:block;margin-top:6px}
+.stat.amber b{color:var(--amber)}.stat.em b{color:var(--em)}.stat.bad b{color:var(--bad)}
+.adm-row{background:var(--s1);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px;display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.adm-row .rc-main{flex:1;min-width:220px}
+.adm-row h3{font:600 15px var(--bd);margin:0 0 6px}
+.adm-row .meta{display:flex;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted);align-items:center}
+.adm-row .meta .id{font-family:ui-monospace,monospace;background:var(--s2);padding:2px 7px;border-radius:5px;font-size:11px}
+.adm-row .actions{display:flex;gap:6px;flex-wrap:wrap;align-self:center}
+.adm-badge{display:inline-block;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700;background:var(--s2);color:var(--muted)}
+.adm-badge.wait{background:color-mix(in srgb,var(--amber) 22%,var(--s1));color:var(--amber)}
+.adm-badge.ok{background:color-mix(in srgb,var(--em) 22%,var(--s1));color:var(--em)}
+.adm-badge.bad{background:color-mix(in srgb,var(--bad) 20%,var(--s1));color:var(--bad)}
+.adm-badge.owner{background:linear-gradient(135deg,#FFD166,#FFB84D);color:#1B1100;font-weight:800}
+.adm-badge.ban{background:color-mix(in srgb,var(--bad) 25%,var(--s1));color:var(--bad);font-weight:800}
+.boot{padding:60px 20px;text-align:center;max-width:680px;margin:0 auto}
+.boot h2{font-size:24px;margin-bottom:12px}
+.boot p{color:var(--muted);margin-bottom:16px}
+.boot code{display:block;background:var(--s1);border:1px solid var(--line);padding:12px 14px;border-radius:10px;font-size:12px;overflow-x:auto;white-space:pre-wrap;text-align:left;margin:10px 0;font-family:ui-monospace,monospace;color:var(--em);word-break:break-all}
+.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,200%);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:99px;z-index:80;font-weight:500;transition:transform .4s cubic-bezier(.2,.8,.2,1)}
+.toast.on{transform:translate(-50%,0)}
+.empty{text-align:center;color:var(--muted);padding:40px 0}
+.filter-row{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.filter-row select{padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:var(--s1)}
+.hint-role{font-size:12px;color:var(--muted);background:var(--s1);border:1px dashed var(--line);border-radius:10px;padding:10px 14px;margin-bottom:14px}
+</style>
+</head>
+<body>
+<header class="hd"><div class="wrap">
+  <a class="logo" href="#dashboard">🛡️ Winplay <span class="badge-admin" id="roleBadge">ADMIN</span></a>
+  <span class="spacer"></span>
+  <span class="uid" id="uid">—</span>
+  <a class="btn ghost sm" href="/" target="_blank">На сайт ↗</a>
+</div></header>
+<div class="wrap" id="root"><div class="boot"><h2>Проверяем доступ…</h2></div></div>
+<div class="toast" id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+var SB_URL='https://kycuslikcclawkvxqdda.supabase.co';
+var SB_KEY='sb_publishable_GASi4BXNfq_l6b3RS0UWpg_fzhpa4li';
+var sb=supabase.createClient(SB_URL,SB_KEY);
+var UID=null, MY_ROLE=null, tt;
+function $(id){return document.getElementById(id)}
+function isOwner(){return MY_ROLE==='owner'}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function toast(m){var t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(function(){t.classList.remove('on')},3200)}
+function err(e){toast(e&&e.message?e.message:'Ошибка')}
+function money(n,c){var x=Number(n);return (Number.isFinite(x)?x.toLocaleString('ru-RU',{maximumFractionDigits:2}):'—')+' '+(c||'₽')}
+function ago(t){var s=(Date.now()-new Date(t).getTime())/1000;if(s<60)return 'только что';if(s<3600)return Math.floor(s/60)+' мин';if(s<86400)return Math.floor(s/3600)+' ч';return Math.floor(s/86400)+' дн'}
+function jb(v){return typeof v==='string'?JSON.parse(v):v}
+var PAY_LABEL={promo_bump:'⬆️ Поднятие',promo_highlight:'✨ Выделение',promo_vip:'👑 VIP'};
+
+async function boot(){
+  try{
+    var sess=await sb.auth.getSession();
+    if(sess.data&&sess.data.session&&sess.data.session.user)UID=sess.data.session.user.id;
+    else{var sign=await sb.auth.signInAnonymously();if(sign.error)throw new Error('Anonymous: '+sign.error.message);UID=sign.data.user.id}
+    var chk=await sb.rpc('wp_admin_check');
+    if(chk.error)throw chk.error;
+    var info=jb(chk.data);
+    $('uid').innerHTML='UID: <code>'+esc((info.uid||UID).slice(0,8))+'…</code>';
+    if(!info.ok){deny(info.uid||UID);return}
+    MY_ROLE = info.role || 'admin';
+    var badge = $('roleBadge');
+    if(MY_ROLE==='owner'){
+      badge.className='badge-owner';
+      badge.textContent='OWNER';
+    } else {
+      badge.className='badge-admin';
+      badge.textContent='ADMIN';
+    }
+    renderNav();go('dashboard');
+  }catch(e){$('root').innerHTML='<div class="boot"><h2>Ошибка доступа</h2><p>'+esc(e.message||String(e))+'</p></div>'}
+}
+function deny(uid){
+  $('root').innerHTML='<div class="boot"><h2>🔒 Нет доступа</h2><p>Этот профиль не админ Winplay. Твой UID:</p><code>'+esc(uid)+'</code><p style="font-size:13px">Попроси главного админа выдать доступ или вставь в SQL Editor:</p><code>INSERT INTO wp_admins (user_id, label, role) VALUES (\''+esc(uid)+'\', \'admin\', \'admin\') ON CONFLICT DO NOTHING;</code><p style="font-size:13px">После этого обнови страницу.</p></div>';
+}
+function renderNav(){
+  var nav=[['dashboard','📊 Дашборд'],['payments','💳 Платежи'],['items','🗂 Объявления'],['users','👥 Пользователи']];
+  $('root').innerHTML='<nav class="admin-nav">'+nav.map(function(n){return '<button data-tab="'+n[0]+'">'+n[1]+'<span class="count" hidden></span></button>'}).join('')+'</nav><div id="view"></div>';
+  document.querySelectorAll('.admin-nav button').forEach(function(b){b.onclick=function(){go(b.dataset.tab)}});
+}
+function go(tab){
+  document.querySelectorAll('.admin-nav button').forEach(function(b){b.classList.toggle('on',b.dataset.tab===tab)});
+  var v=$('view');v.innerHTML='<div class="empty">Загрузка…</div>';
+  if(tab==='dashboard')return renderDashboard(v);
+  if(tab==='payments')return renderPayments(v);
+  if(tab==='items')return renderItems(v);
+  if(tab==='users')return renderUsers(v);
+}
+async function renderDashboard(v){
+  try{
+    var r=await sb.rpc('wp_admin_stats');if(r.error)throw r.error;var s=jb(r.data);
+    v.innerHTML='<div class="section-title">Дашборд</div>'+
+    (!isOwner()?'<div class="hint-role">🛡️ Ты вошёл как обычный администратор. Можешь подтверждать платежи. Остальные действия доступны только главному админу.</div>':'')+
+    '<div class="stat-grid">'+
+      '<div class="stat amber"><small>Всего к подтверждению</small><b>'+s.pending_payments+'</b></div>'+
+      '<div class="stat amber"><small>Продвижений в очереди</small><b>'+s.pending_promo+'</b></div>'+
+      '<div class="stat"><small>Активных объявлений</small><b>'+s.active_items+'</b></div>'+
+      '<div class="stat"><small>Продано всего</small><b>'+s.sold_items+'</b></div>'+
+      '<div class="stat"><small>Пользователей</small><b>'+s.users+'</b></div>'+
+      '<div class="stat em"><small>Всего оплачено</small><b>'+money(s.revenue_paid,'₽')+'</b></div>'+
+      '<div class="stat em"><small>Доход с продвижения</small><b>'+money(s.revenue_commission,'₽')+'</b></div>'+
+    '</div>';
+    updateCounts(s);
+  }catch(e){v.innerHTML='<div class="empty">'+esc(e.message)+'</div>'}
+}
+function updateCounts(s){
+  document.querySelectorAll('.admin-nav button').forEach(function(b){
+    var c=b.querySelector('.count'),n=0;
+    if(b.dataset.tab==='payments')n=s.pending_payments;
+    c.hidden=!n;c.textContent=n;
+  });
+}
+async function renderPayments(v){
+  v.innerHTML='<div class="section-title">Платежи</div><div class="filter-row"><select id="fpay"><option value="pending">Ожидают</option><option value="paid">Оплачены</option><option value="cancelled">Отменены</option><option value="all">Все</option></select></div><div id="payList">Загрузка…</div>';
+  $('fpay').onchange=function(){loadPayments(this.value)};loadPayments('pending');
+}
+async function loadPayments(status){
+  try{
+    var r=await sb.rpc('wp_admin_payments',{p_status:status});if(r.error)throw r.error;
+    var rows=jb(r.data)||[],box=$('payList');
+    if(!rows.length){box.innerHTML='<div class="empty">Пусто</div>';return}
+    box.innerHTML=rows.map(function(p){
+      var st=(p.status==='paid'?'ok':p.status==='pending'?'wait':'bad');
+      var acts='';
+      if(p.status==='pending'){
+        acts='<button class="btn sm" onclick="confirmPay('+p.id+')">✓ Подтвердить</button>';
+        if(isOwner()) acts+='<button class="btn danger sm" onclick="cancelPay('+p.id+')">✕ Отменить</button>';
+      }
+      return '<div class="adm-row"><div class="rc-main"><h3>'+esc(PAY_LABEL[p.kind]||p.kind)+' · '+money(p.amount,p.currency)+'</h3><div class="meta"><span class="id">№'+esc(p.id)+'</span><span class="adm-badge '+st+'">'+esc(p.status)+'</span>'+esc(p.user_nickname||'—')+' · '+ago(p.created_at)+' · '+esc(p.item_title||'')+'</div></div><div class="actions">'+acts+'</div></div>';
+    }).join('');
+  }catch(e){$('payList').innerHTML='<div class="empty">'+esc(e.message)+'</div>'}
+}
+async function confirmPay(id){
+  if(!confirm('Подтвердить оплату счёта №'+id+'?'))return;
+  try{var r=await sb.rpc('wp_admin_confirm_payment',{p_id:id});if(r.error)throw r.error;toast('Подтверждено');loadPayments($('fpay').value);refreshCounts()}catch(e){err(e)}
+}
+async function cancelPay(id){
+  if(!confirm('Отменить счёт №'+id+'?'))return;
+  try{var r=await sb.rpc('wp_admin_cancel_payment',{p_id:id});if(r.error)throw r.error;toast('Отменено');loadPayments($('fpay').value);refreshCounts()}catch(e){err(e)}
+}
+async function refreshCounts(){try{var r=await sb.rpc('wp_admin_stats');if(!r.error)updateCounts(jb(r.data))}catch(e){}}
+
+async function renderItems(v){
+  v.innerHTML='<div class="section-title">Объявления</div><div id="itemsList">Загрузка…</div>';
+  try{
+    var r=await sb.rpc('wp_admin_items',{p_limit:300});if(r.error)throw r.error;
+    var rows=jb(r.data)||[];
+    if(!rows.length){$('itemsList').innerHTML='<div class="empty">Пусто</div>';return}
+    $('itemsList').innerHTML=rows.map(function(i){
+      var flags='';
+      if(i.vip_until&&new Date(i.vip_until)>new Date())flags+='<span class="adm-badge ok">👑 VIP</span> ';
+      if(i.highlighted_until&&new Date(i.highlighted_until)>new Date())flags+='<span class="adm-badge ok">✨ Выд.</span> ';
+      if(i.status!=='active')flags+='<span class="adm-badge '+(i.status==='sold'?'ok':'bad')+'">'+esc(i.status)+'</span>';
+      var delBtn = isOwner() ? '<button class="btn danger sm" onclick="deleteItem('+i.id+')">🗑 Удалить</button>' : '';
+      return '<div class="adm-row"><div class="rc-main"><h3>'+esc(i.title)+' · '+money(i.price,i.currency)+'</h3><div class="meta"><span class="id">'+esc(String(i.id).slice(0,8))+'</span>'+esc(i.seller_name||'—')+' · '+esc(i.category||'—')+' · '+ago(i.created_at)+' '+flags+'</div></div><div class="actions">'+delBtn+'</div></div>';
+    }).join('');
+  }catch(e){$('itemsList').innerHTML='<div class="empty">'+esc(e.message)+'</div>'}
+}
+async function deleteItem(id){
+  if(!confirm('УДАЛИТЬ объявление №'+id+' навсегда?'))return;
+  try{var r=await sb.rpc('wp_admin_delete_item',{p_id:id});if(r.error)throw r.error;toast('Удалено');renderItems($('view'))}catch(e){err(e)}
+}
+
+async function renderUsers(v){
+  v.innerHTML='<div class="section-title">Пользователи</div><div id="usersList">Загрузка…</div>';
+  try{
+    var r=await sb.rpc('wp_admin_users',{p_limit:300});if(r.error)throw r.error;
+    var rows=jb(r.data)||[];
+    if(!rows.length){$('usersList').innerHTML='<div class="empty">Пусто</div>';return}
+    $('usersList').innerHTML=rows.map(function(u){
+      var badges='';
+      if(u.admin_role==='owner') badges+='<span class="adm-badge owner">👑 OWNER</span> ';
+      else if(u.admin_role==='admin') badges+='<span class="adm-badge ok">🛡️ ADMIN</span> ';
+      if(u.is_banned) badges+='<span class="adm-badge ban">⛔ БАН</span> ';
+
+      var acts='';
+      if(isOwner() && u.user_id !== UID){
+        if(u.admin_role === 'owner'){
+          acts += '<button class="btn ghost sm" onclick="setRole(\''+esc(u.user_id)+'\',\'admin\')">↓ Разжаловать</button>';
+          acts += '<button class="btn danger sm" onclick="remAdmin(\''+esc(u.user_id)+'\')">Снять</button>';
+        } else if(u.admin_role === 'admin'){
+          acts += '<button class="btn amber sm" onclick="setRole(\''+esc(u.user_id)+'\',\'owner\')">↑ Сделать главным</button>';
+          acts += '<button class="btn danger sm" onclick="remAdmin(\''+esc(u.user_id)+'\')">Снять</button>';
+        } else {
+          acts += '<button class="btn sm" onclick="addAdmin(\''+esc(u.user_id)+'\',\''+esc(u.nickname||'admin')+'\',\'admin\')">Сделать админом</button>';
+          acts += '<button class="btn amber sm" onclick="addAdmin(\''+esc(u.user_id)+'\',\''+esc(u.nickname||'admin')+'\',\'owner\')">Сделать главным</button>';
+        }
+        if(u.is_banned) acts += '<button class="btn ghost sm" onclick="banUser(\''+esc(u.user_id)+'\',false)">Разбанить</button>';
+        else acts += '<button class="btn danger sm" onclick="banUser(\''+esc(u.user_id)+'\',true)">🚫 Забанить</button>';
+      } else if(u.user_id === UID){
+        acts = '<span class="adm-badge owner">Это ты</span>';
+      }
+
+      return '<div class="adm-row"><div class="rc-main"><h3>'+esc(u.nickname||'Без имени')+' '+badges+'</h3><div class="meta"><span class="id">'+esc(u.user_id.slice(0,8))+'</span>объявлений: '+u.items_count+' · платежей: '+(u.payments_count||0)+'</div></div><div class="actions">'+acts+'</div></div>';
+    }).join('');
+  }catch(e){$('usersList').innerHTML='<div class="empty">'+esc(e.message)+'</div>'}
+}
+async function addAdmin(uid,label,role){
+  if(!confirm('Выдать роль '+(role==='owner'?'ГЛАВНОГО админа':'админа')+' пользователю '+label+'?'))return;
+  try{var r=await sb.rpc('wp_admin_add',{p_user_id:uid,p_label:label,p_role:role});if(r.error)throw r.error;toast('Готово');renderUsers($('view'))}catch(e){err(e)}
+}
+async function setRole(uid,role){
+  if(!confirm('Изменить роль на '+(role==='owner'?'ГЛАВНЫЙ админ':'обычный админ')+'?'))return;
+  try{var r=await sb.rpc('wp_admin_set_role',{p_user_id:uid,p_role:role});if(r.error)throw r.error;toast('Роль изменена');renderUsers($('view'))}catch(e){err(e)}
+}
+async function remAdmin(uid){
+  if(!confirm('Полностью снять права администратора?'))return;
+  try{var r=await sb.rpc('wp_admin_remove',{p_user_id:uid});if(r.error)throw r.error;toast('Готово');renderUsers($('view'))}catch(e){err(e)}
+}
+async function banUser(uid,ban){
+  if(!confirm(ban?'Забанить пользователя? Он не сможет публиковать объявления.':'Разбанить пользователя?'))return;
+  try{var r=await sb.rpc('wp_admin_ban_user',{p_user_id:uid,p_banned:ban});if(r.error)throw r.error;toast(ban?'Забанен':'Разбанен');renderUsers($('view'))}catch(e){err(e)}
+}
+
+boot();
+</script>
+</body>
+</html>
