@@ -169,7 +169,7 @@ function ago(t){var s=(Date.now()-new Date(t).getTime())/1000;if(s<60)return 'т
 var $=function(id){return document.getElementById(id)},Q='',V='feed',tt,IMG=null;
 function readIdentity(){try{var x=JSON.parse(localStorage.getItem('winplay_identity')||'null');if(x&&typeof x.username==='string')return {username:x.username.slice(0,20),avatar:safeIndex(x.avatar,AV.length)}}catch(e){}return {username:'Гость',avatar:0}}
 var ME=readIdentity(),UID=null,S={items:[],loaded:false},MY_ITEMS=[],ACTIVE_CHAT=null,CHAT_TIMER=null,CHAT_SUB=null;
-function saveIdentity(){try{localStorage.setItem('winplay_identity',JSON.stringify(ME))}catch(e){toast('Не удалось сохранить никнейм на этом устройстве')}}
+function saveIdentity(){try{localStorage.setItem('winplay_identity',JSON.stringify(ME))}catch(e){toast('Не удалось сохранить никнейм')}}
 function toast(m){var t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(function(){t.classList.remove('on')},3400)}
 function err(e){toast(e&&e.message?e.message:'Что-то пошло не так')}
 var modalTimer=null;
@@ -444,7 +444,6 @@ document.addEventListener('click',async function(e){
   else if(a==='mark-sold-confirm'){
    b.disabled=true;
    try{
-    // Просто меняем статус на sold, без создания счета
     var sc=await sb.from('items').update({status:'sold'}).eq('id',id).eq('seller_id',UID);
     if(sc.error)throw sc.error;
     closeM();
@@ -466,7 +465,6 @@ document.addEventListener('click',async function(e){
      await ensureProfile();
      if(!UID){b.disabled=false;er2.textContent='Аккаунт не определён';return}
      
-     // Создаём товар СРАЗУ активным — без черновика и без оплаты
      var r=await sb.from('items').insert({
        seller_id:UID, seller_name:ME.username, seller_avatar:ME.avatar,
        title:t, description:d, price:pr, currency:$('c').value,
@@ -492,7 +490,21 @@ var st;$('q').addEventListener('input',function(){Q=this.value;clearTimeout(st);
 window.addEventListener('hashchange',route);
 (async function init(){
  if(!sb){$('app').innerHTML='<div class="empty"><b>Нет связи с сервером</b>Обновите страницу.</div>';chrome();return}
- try{await ensureProfile();subItems();await loadCfg();await route()}catch(e){err(e);$('app').innerHTML='<div class="empty"><b>Не удалось создать анонимный профиль</b>Включите Anonymous Sign-Ins в Supabase Auth.</div>';chrome()}
+ try{
+   await ensureProfile();
+   subItems();
+   await loadCfg();
+   
+   // Отмечаемся как онлайн сразу и потом каждую минуту
+   sb.rpc('wp_update_presence');
+   setInterval(function(){ sb.rpc('wp_update_presence'); }, 60000);
+   
+   await route();
+ }catch(e){
+   err(e);
+   $('app').innerHTML='<div class="empty"><b>Не удалось создать анонимный профиль</b>Включите Anonymous Sign-Ins в Supabase Auth.</div>';
+   chrome();
+ }
 })();
 </script>
 </body>
